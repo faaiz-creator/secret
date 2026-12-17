@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ParticlePortrait from './ParticlePortrait.jsx';
 import {
   AwardsChapter,
@@ -7,6 +7,7 @@ import {
 } from './PersonalGarden.jsx';
 import SurpriseIntro from './SurpriseIntro.jsx';
 import TrainWindowScene from './TrainWindowScene.jsx';
+import { birthdayMusic } from './birthdayMusic.js';
 import {
   FloralBackdropCanvas,
   FloralDivider,
@@ -119,6 +120,52 @@ export default function App() {
   const [burstSignal, setBurstSignal] = useState(null);
   const [babyModalOpen, setBabyModalOpen] = useState(false);
   const [babyBoop, setBabyBoop] = useState(0);
+  const [musicState, setMusicState] = useState({ playing: false, muted: false });
+  const userMutedRef = useRef(false);
+
+  useEffect(() => {
+    birthdayMusic.onStateChange = setMusicState;
+
+    // Attempt immediate autoplay; if browser blocks until first tap, start automatically on first gesture
+    birthdayMusic.start();
+
+    const unlockOnGesture = () => {
+      if (!userMutedRef.current && !birthdayMusic.isPlaying) {
+        birthdayMusic.start();
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        birthdayMusic.pauseTemporary();
+      } else if (!userMutedRef.current) {
+        birthdayMusic.resumeIfActive();
+      }
+    };
+
+    window.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+    window.addEventListener('keydown', unlockOnGesture, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
+      document.removeEventListener('visibilitychange', onVisibility);
+      birthdayMusic.onStateChange = null;
+      birthdayMusic.pauseTemporary();
+    };
+  }, []);
+
+  const handleToggleMusic = (e) => {
+    e.stopPropagation();
+    if (musicState.playing && !musicState.muted) {
+      userMutedRef.current = true;
+      birthdayMusic.setMuted(true);
+    } else {
+      userMutedRef.current = false;
+      birthdayMusic.setMuted(false);
+    }
+  };
 
   const currentDelivery = BABY_DELIVERIES[babyBoop % BABY_DELIVERIES.length];
 
@@ -168,6 +215,15 @@ export default function App() {
         speed={windowSpeed}
         stationLabel={entered ? CHAPTERS[page].label : introStation}
       />
+      <button
+        type="button"
+        className={`music-pill ${musicState.playing ? 'is-playing' : ''}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={handleToggleMusic}
+        aria-label={musicState.playing ? 'Mute birthday song' : 'Play birthday song'}
+      >
+        {musicState.playing ? '🎶 Birthday Song' : musicState.muted ? '🔇 Muted' : '🎵 Birthday Song'}
+      </button>
       {!introDone && (
         <SurpriseIntro
           onSpeedChange={setWindowSpeed}
